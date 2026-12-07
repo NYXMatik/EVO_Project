@@ -1,0 +1,26 @@
+[project]
+name = "ca-evolution"
+version = "0.1.0"
+description = "Evolving 1D cellular automata for the density classification task: single- vs multi-objective evolutionary algorithms"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.0",
+    "numba>=0.60",
+    "scipy>=1.13",
+    "matplotlib>=3.9",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
