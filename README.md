@@ -8,6 +8,10 @@ We evolve the rule of a one-dimensional cellular automaton (CA) that has to solv
 multiobjective, coevolution, curriculum learning, a neural representation) against each other
 and against the best-known hand-designed rule, **GKL**.
 
+**Main result:** an evolved rule found by multiobjective NSGA-II with a curriculum, followed by
+refinement, classifies 81.95% of fresh random configurations correctly vs 81.41% for GKL
+(paired sign test on 100 000 configurations, p = 9.5·10⁻⁵).
+
 ## The problem in a nutshell
 
 - **Cellular automaton.** A ring of `N = 149` cells, each 0 or 1. At every time step every cell
@@ -86,51 +90,95 @@ accuracy per class, wrong uniform answers vs. undecided runs, Hamming distance t
 mirror and complement), the paired sign test, accuracy as a function of the initial density,
 scaling to larger rings (`N` = 149, 599, 999) and side-by-side space-time diagrams.
 
-## Results so far
+## Results
 
-Test accuracy on the common 10 000-configuration test set (GKL: **0.8124**).
+All accuracies are measured on the same test set of 10 000 unbiased configurations (seed 2026),
+on which **GKL scores 0.8124**. Results are reported in three tiers; numbers from different tiers
+are never compared directly. Full tables: [`docs/results/`](docs/results).
 
-Screening, 6 seeds per method, population 100, budget 20 000 (measured on 5 000 of the test configurations):
+### Tier 1: main comparison (9 methods × 30 paired seeds, population 100, budget 20 000)
 
-| method | median | best |
+| method | mean ± std | median | best | escaped the trap |
+|---|---|---|---|---|
+| GA | 0.632 ± 0.055 | 0.651 | 0.680 | 26/30 |
+| GA + curriculum | 0.589 ± 0.082 | 0.638 | 0.758 | 17/30 |
+| GA + coev + curriculum | 0.612 ± 0.089 | 0.635 | 0.751 | 21/30 |
+| MOEA/D | 0.651 ± 0.014 | 0.650 | 0.695 | 30/30 |
+| MOEA/D + curriculum | 0.646 ± 0.021 | 0.647 | 0.729 | 30/30 |
+| Neuro-ES + curriculum | 0.666 ± 0.030 | 0.659 | 0.758 | 30/30 |
+| NSGA-II | 0.684 ± 0.042 | 0.664 | 0.783 | 30/30 |
+| NSGA-II + coev + curriculum | 0.668 ± 0.034 | 0.658 | 0.763 | 30/30 |
+| **NSGA-II + curriculum** | **0.690 ± 0.053** | 0.658 | **0.791** | 30/30 |
+
+Kruskal–Wallis: H = 65.2, p = 4.4·10⁻¹¹. Selected pairwise tests (paired by seed):
+
+| comparison | wins | sign test p | Wilcoxon p | Mann–Whitney p (Holm) | A12 |
+|---|---|---|---|---|---|
+| NSGA-II vs GA | 24:6 | 0.0014 | 6.3·10⁻⁵ | 0.0014 | 0.81 |
+| NSGA-II + curr vs GA + curr | 25:5 | 0.0003 | 3.3·10⁻⁵ | 0.004 | 0.79 |
+| MOEA/D vs GA | 15:15 | 1 | 0.35 | 1 | 0.52 |
+| NSGA-II + curr vs NSGA-II | 16:14 | 0.86 | 0.66 | 1 | 0.47 |
+| GA vs GA + curr | 19:7 | 0.029 | 0.0046 | 0.90 | 0.64 |
+
+![main comparison](docs/results/main/accuracy_boxplot.png)
+
+### Tier 2: large configuration (population 1000, batch 500, budget 400 000, seeds 0–4 paired)
+
+| method | per seed | mean ± std |
 |---|---|---|
-| GA | 0.661 | 0.683 |
-| NSGA-II | 0.673 | 0.759 |
-| MOEA/D | 0.645 | 0.653 |
-| GA + curriculum | 0.657 | 0.664 |
-| NSGA-II + curriculum | 0.688 | 0.750 |
-| MOEA/D + curriculum | 0.643 | 0.662 |
-| GA + coevolution | 0.655 | 0.728 |
-| GA + coevolution + curriculum | 0.621 | 0.759 |
-| NSGA-II + coevolution | 0.665 | 0.678 |
-| NSGA-II + coevolution + curriculum | 0.655 | 0.668 |
-| Neural ES + curriculum | 0.657 | 0.711 |
-| Neural ES + coevolution + curriculum | 0.657 | 0.680 |
+| GA + curriculum | 0.766, 0.693, 0.683, 0.701, 0.670 | 0.703 ± 0.037 |
+| GA + coev + curriculum (Juillé & Pollack style) | 0.766, 0.800, 0.693, 0.802, 0.781 | 0.769 ± 0.045 |
+| **NSGA-II + curriculum** | 0.807, 0.798, 0.807, 0.796, 0.795 | **0.801 ± 0.006** |
 
-Observations:
+NSGA-II + curriculum vs GA + curriculum (a clean pair: only the number of objectives differs) wins
+5:0 on paired seeds (sign test p = 0.0625, the smallest value possible with 5 seeds; Mann–Whitney
+p = 0.024, A12 = 1.0). Against the coevolutionary GA it is not significantly better on average
+(2:3), but it is far more reliable (std 0.006 vs 0.045).
 
-- **NSGA-II is clearly better than the single-objective GA** at the same budget: the two objectives
-  protect the population from collapsing into "always 0" / "always 1" rules. MOEA/D does not help.
-- **GA + coevolution + curriculum** is high-risk, high-reward: half of its runs stay in the
-  trivial trap (~0.5), but the others reach the best results of all.
-- Coevolution and the multiobjective formulation do not add up: both fight the same problem
-  (collapse into one class), so combining them gives nothing over each of them alone.
-- The neural representation is stable (~0.66) but does not reach the top.
+### Tier 3: best evolved rule vs GKL
 
-Larger runs and refinement:
+The five NSGA-II + curriculum champions from Tier 2 were refined by a small population GA on large
+batches of hard configurations ([`refine.py`](src/ca_evolution/refine.py)). Among all candidates,
+rules were ranked on an independent selection set (seed 77), never on the test set.
 
-| run | test accuracy |
+| rule | test accuracy | only this solves | only GKL solves | sign test p |
+|---|---|---|---|---|
+| GKL `005F005F005F005F005FFF5F005FFF5F` | 0.8124 | – | – | – |
+| **NSGA-II + curr + refinement** `0001119D51151F17041DFFDF1D13FFD7` | **0.8205** | 1000 | 919 | 0.068 |
+| NSGA-II + curr, seed 2 (no refinement) | 0.8067 | 955 | 1012 | 0.21 |
+
+Because the test-set difference was not significant, the winning rule was then evaluated **once**
+on 100 000 new configurations that had never been used
+([`scripts/confirm_vs_gkl.py`](scripts/confirm_vs_gkl.py)):
+
+| rule | accuracy on 100 000 fresh configurations |
 |---|---|
-| GA + coev + curr, population 1000, batch 500, budget 400 000 | 0.766 |
-| (1 + λ) refinement of the best GA + coev + curr champion | 0.790 |
-| population refinement started from the best champions | **0.807** |
-| GKL (hand-designed) | **0.812** |
+| GKL | 0.8141 |
+| **evolved rule** | **0.8195** |
 
-The best evolved rule so far, `030000003F35003F171F137D173FFFFF`, is 0.5 percentage points below
-GKL. Compared with GKL it is slightly worse on configurations with density very close to 1/2 and it
-generalises less well to larger rings. Longer runs (population 1000, budget 2 000 000) and the
-multiobjective variants at the same large configuration are in progress; this section will be
-updated with the final 30-seed comparison.
+Paired sign test: the evolved rule alone is right on 9 766 configurations, GKL alone on 9 227,
+**p = 9.5·10⁻⁵**. On longer rings it behaves like GKL (N = 599: 0.773 vs 0.764; N = 999: 0.747 vs
+0.756, 1 000 configurations each). Details, accuracy by density and space-time diagrams:
+[`docs/results/explain/explain.md`](docs/results/explain/explain.md).
+
+![accuracy by density](docs/results/explain/accuracy_by_density.png)
+
+### Answers to the research questions
+
+1. **Can evolution get close to GKL?** Yes. The best evolved rule (multiobjective NSGA-II with
+   curriculum, then refinement) is slightly but significantly better than GKL
+   (0.8195 vs 0.8141 on 100 000 fresh configurations, p < 10⁻⁴). The gain is small (0.5 pp);
+   the published best rules (~0.86) used far more computation.
+2. **Is the multiobjective formulation better than a single objective?** Yes, with NSGA-II. It beats
+   the GA at both budgets (Tier 1: p = 0.0014; Tier 2: 5/5 seeds), and every NSGA-II and MOEA/D run
+   escapes the trivial "always 0 / always 1" trap (150/150), while 13–43% of GA runs stay in it.
+   MOEA/D is not better than the GA: how the objectives are used matters, not only their number.
+3. **Do the components add up?** Only partly. At the small budget, curriculum and coevolution do not
+   improve NSGA-II and make the GA less reliable. At the large budget, curriculum + NSGA-II gives the
+   best and most stable results, and coevolution helps the GA (0.769 vs 0.703), but combining
+   coevolution with NSGA-II adds nothing: both fight the same collapse into one class.
+
+Results are exactly reproducible: rerunning a seed gives the identical rule and accuracy.
 
 ## Running
 
@@ -177,7 +225,8 @@ src/ca_evolution/
 ├── refine.py          # second-stage refinement of the champions
 ├── analysis.py        # statistical tests and figures
 └── explain.py         # detailed comparison of selected rules with GKL
-scripts/               # long-running experiment chains
+scripts/               # long-running experiment chains, confirmation run vs GKL
+docs/results/          # final summaries and figures (tiers 1-3)
 tests/                 # pytest
 ```
 

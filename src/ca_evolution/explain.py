@@ -51,26 +51,34 @@ def distance_to_gkl(rule: Rule) -> int:
     return int(min((rule != v).sum() for v in variants))
 
 
-def collect_rules(directories: list[Path], top: int) -> dict[str, Rule]:
-    """The best rules (by test accuracy) found in experiment or refinement directories."""
-    found: list[tuple[float, str, str]] = []
+SELECTION_SEED = 77
+"""Seed of the selection set: independent of the test set, the validation sets and the refinement sets."""
+
+
+def collect_rules(directories: list[Path], top: int, task: DensityClassification, selection_size: int = 10000) -> dict[str, Rule]:
+    """
+    The best rules found in experiment or refinement directories. All candidates are ranked on one
+    common, independent selection set (never on the test set), so that picking the best rule does
+    not bias its test accuracy.
+    """
+    candidates: dict[bytes, tuple[str, Rule]] = {}
     for directory in directories:
         for path in directory.glob("*/seed_*.json"):
             s = json.loads(path.read_text())
-            found.append((s["champion_test_accuracy"], s["champion_hex"], f"{s['algorithm']} (seed {s['seed']})"))
+            rule = from_hex(s["champion_hex"])
+            candidates.setdefault(rule.tobytes(), (f"{s['algorithm']} (seed {s['seed']})", rule))
         for path in directory.glob("refined_*.json"):
             s = json.loads(path.read_text())
-            found.append((s["refined_test_accuracy"], s["refined_hex"], f"{s['origin']} + refine"))
-    found.sort(reverse=True)
+            rule = from_hex(s["refined_hex"])
+            candidates.setdefault(rule.tobytes(), (f"{s['origin']} + refine", rule))
+    candidates.pop(gkl().tobytes(), None)
+    labels = [label for label, _ in candidates.values()]
+    table = np.stack([rule for _, rule in candidates.values()])
+    selection = task.sample_unbiased(selection_size, np.random.default_rng(SELECTION_SEED))
+    accuracy = task.evaluate(table, selection).accuracy
     rules: dict[str, Rule] = {"GKL": gkl()}
-    seen = {gkl().tobytes()}
-    for _, rule_hex, label in found:
-        rule = from_hex(rule_hex)
-        if rule.tobytes() not in seen:
-            rules[label] = rule
-            seen.add(rule.tobytes())
-        if len(rules) > top:
-            break
+    for index in np.argsort(-accuracy, kind="stable")[:top]:
+        rules[f"{labels[index]} [selection {accuracy[index]:.3f}]"] = table[index]
     return rules
 
 
@@ -91,7 +99,7 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
 
     task = DensityClassification()
-    rules = collect_rules(args.results, args.top)
+    rules = collect_rules(args.results, args.top, task)
     test = test_set(task, 10000)
     outcomes = classify(np.stack(list(rules.values())), test.states, task.n_steps, task.radius)
     correct = outcomes == test.labels[None, :]
@@ -119,7 +127,10 @@ def main() -> None:
         "",
         "*Sign test*: on the configurations where exactly one of the two rules is right, is the rule right more often "
         "than GKL? (two-sided binomial test, H0: 50/50). *Distance to GKL*: number of differing table entries "
-        "(out of 128) to the closest of GKL, its mirror image, its 0/1 complement and both.",
+        "(out of 128) to the closest of GKL, its mirror image, its 0/1 complement and both. "
+        f"*Selection*: the rules shown were picked among all candidates on an independent set of 10 000 unbiased "
+        f"configurations (seed {SELECTION_SEED}), not on the test set, so their test accuracy is unbiased. "
+        "With several rules compared to GKL, a p-value below 0.05 / (number of rules) is needed (Bonferroni).",
         "",
     ]
 
